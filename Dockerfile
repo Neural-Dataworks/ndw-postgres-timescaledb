@@ -87,8 +87,15 @@ https://packagecloud.io/timescale/timescaledb/debian/ $(lsb_release -cs) main" \
     #
     # Free to self-host. The Timescale License restricts offering TimescaleDB
     # as a database-as-a-service to third parties.
+    #
+    # The loader package is pinned too. The main package depends on the
+    # loader without a version, so apt picks the newest one (2.32.1 when this
+    # was found: the weekly builds from 2026-11-16 failed with `extension
+    # "timescaledb" has no installation script ... for version "2.32.1"`),
+    # and the loader then looks for a version the pinned package lacks.
     apt-get install -y --no-install-recommends \
-        "timescaledb-2-postgresql-${PG_MAJOR}=${TIMESCALE_VERSION}*"; \
+        "timescaledb-2-postgresql-${PG_MAJOR}=${TIMESCALE_VERSION}*" \
+        "timescaledb-2-loader-postgresql-${PG_MAJOR}=${TIMESCALE_VERSION}*"; \
     \
     # PostGIS from PGDG: the extension package and its `-scripts` package,
     # which holds the SQL that `CREATE EXTENSION postgis` runs. Nothing else
