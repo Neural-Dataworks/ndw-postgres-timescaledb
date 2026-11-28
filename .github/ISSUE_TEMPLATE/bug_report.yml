@@ -1,0 +1,24 @@
+name: Bug report
+description: The image does not build, start or load an extension as documented.
+labels: [bug]
+body:
+  - type: input
+    id: tag
+    attributes:
+      label: Image tag
+      description: The exact tag you pulled, for example `17.12-ts2.30.1-pg3.7`.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The `Cluster` spec (without secrets) or `docker run` command, and the relevant log lines.
+    validations:
+      required: true

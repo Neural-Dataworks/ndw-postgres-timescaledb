@@ -3,8 +3,9 @@ name: Docker Image CI
 on:
   push:
     branches: ['main']
+  # `dev` is the integration branch, where changes are reviewed first.
   pull_request:
-    branches: ['main']
+    branches: ['main', 'dev']
   # The image changes when PostgreSQL or TimescaleDB does, not when we do.
   # A weekly build picks up base-image security patches without waiting for
   # somebody to notice one — and fails loudly if a pinned package version has
@@ -18,8 +19,11 @@ env:
   # What the image actually contains. Read back out of the built image below
   # rather than trusted, so a tag can never claim a version the image does
   # not have.
-  PG_VERSION: '17.11'
+  PG_VERSION: '17.12'
   TS_VERSION: '2.30.1'
+  # Major.minor in the tag, the full version asserted against the image.
+  PG3_VERSION: '3.7.0'
+  PG3_TAG: '3.7'
 
 jobs:
   build:
@@ -31,10 +35,16 @@ jobs:
       packages: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Registry names must be lowercase and the repository now lives under
+      # an organization with capitals (`Neural-Dataworks`), so the image name
+      # is derived once, lowercased, instead of from `github.repository`.
+      - name: Set the image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       # Only a push to main publishes. A pull request still builds, so a
       # broken Dockerfile is caught before merge without pushing a tag
@@ -44,7 +54,7 @@ jobs:
       # the repository that owns the package.
       - name: Log in to the registry
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -57,7 +67,7 @@ jobs:
       # find out. The build below reuses this layer cache, so proving it here
       # costs one container start rather than a second build.
       - name: Build and verify
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64
@@ -71,10 +81,25 @@ jobs:
           docker run --rm --platform linux/amd64 --user 0 \
             -v "$PWD/test/verify.sh:/verify.sh:ro" \
             -e EXPECT_PG="$PG_VERSION" -e EXPECT_TS="$TS_VERSION" \
+            -e EXPECT_POSTGIS="$PG3_VERSION" \
             --entrypoint bash verify:local /verify.sh
 
+      # Printed, not asserted: the cost of PostGIS and its GDAL, GEOS and
+      # PROJ libraries, against the previously published image when there is
+      # one to compare with.
+      - name: Report image size
+        run: |
+          size() { docker image inspect "$1" --format '{{.Size}}' | awk '{printf "%.1f MiB\n", $1/1048576}'; }
+          echo "this build: $(size verify:local)"
+          previous="${IMAGE}:${PG_VERSION}-ts${TS_VERSION}"
+          if docker pull --platform linux/amd64 "$previous" > /dev/null 2>&1; then
+            echo "previous ($previous): $(size "$previous")"
+          else
+            echo "previous image not pullable, no comparison"
+          fi
+
       - name: Build and push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64
@@ -86,10 +111,49 @@ jobs:
           # "version". The SHA tag stays for provenance; it must not be used
           # in a Cluster.
           tags: |
-            ghcr.io/${{ github.repository }}:${{ env.PG_VERSION }}-ts${{ env.TS_VERSION }}
-            ghcr.io/${{ github.repository }}:${{ env.PG_VERSION }}
-            ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+            ${{ env.IMAGE }}:${{ env.PG_VERSION }}-ts${{ env.TS_VERSION }}-pg${{ env.PG3_TAG }}
+            ${{ env.IMAGE }}:${{ env.PG_VERSION }}-ts${{ env.TS_VERSION }}
+            ${{ env.IMAGE }}:${{ env.PG_VERSION }}
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+
+  # A release is the version triple the tags name, so it is cut once per
+  # triple, from main, after the image has been verified and published. The
+  # weekly rebuild republishes the same image tags with fresh base layers; it
+  # does not move the git tag, which keeps marking the commit that first
+  # published that combination.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Tag and release when the version triple is new
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${PG_VERSION}-ts${TS_VERSION}-pg${PG3_TAG}"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+            git config user.name  'github-actions[bot]'
+            git config user.email 'github-actions[bot]@users.noreply.github.com'
+            git tag -a "${tag}" -m "PostgreSQL ${PG_VERSION}, TimescaleDB ${TS_VERSION}, PostGIS ${PG3_VERSION}" "${GITHUB_SHA}"
+            git push origin "refs/tags/${tag}"
+          fi
+          # Checked apart from the tag, so a rerun after a failed release
+          # creation completes it instead of reporting "already released".
+          if gh release view "${tag}" > /dev/null 2>&1; then
+            echo "${tag} already released"
+            exit 0
+          fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${tag}"
+          gh release create "${tag}" --verify-tag --title "${tag}" --generate-notes \
+            --notes "Image: \`${image}\`
+
+          PostgreSQL ${PG_VERSION}, TimescaleDB ${TS_VERSION} (Community), PostGIS ${PG3_VERSION}."

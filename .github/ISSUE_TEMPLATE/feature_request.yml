@@ -1,0 +1,11 @@
+name: Request a version or extension
+description: Ask for another PostgreSQL major, a newer extension version or a new extension.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you need, and why
+      description: Name the version or extension, and what it unblocks for you.
+    validations:
+      required: true
