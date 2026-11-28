@@ -1,0 +1,20 @@
+# Keeps the base image and the workflow's actions current. Updates arrive as
+# pull requests into `dev`, the integration branch, and go through the same CI
+# as any other change. Actions are pinned by commit SHA; Dependabot rewrites
+# the SHA and the version comment together.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly

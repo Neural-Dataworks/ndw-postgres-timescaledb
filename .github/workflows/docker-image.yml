@@ -3,7 +3,7 @@ name: Docker Image CI
 on:
   push:
     branches: ['main']
-  # `dev` is the default branch, where changes are reviewed first.
+  # `dev` is the integration branch, where changes are reviewed first.
   pull_request:
     branches: ['main', 'dev']
   # The image changes when PostgreSQL or TimescaleDB does, not when we do.
@@ -35,7 +35,7 @@ jobs:
       packages: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Registry names must be lowercase and the repository now lives under
       # an organization with capitals (`Neural-Dataworks`), so the image name
@@ -44,7 +44,7 @@ jobs:
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       # Only a push to main publishes. A pull request still builds, so a
       # broken Dockerfile is caught before merge without pushing a tag
@@ -54,7 +54,7 @@ jobs:
       # the repository that owns the package.
       - name: Log in to the registry
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -67,7 +67,7 @@ jobs:
       # find out. The build below reuses this layer cache, so proving it here
       # costs one container start rather than a second build.
       - name: Build and verify
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64
@@ -99,7 +99,7 @@ jobs:
           fi
 
       - name: Build and push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64
@@ -119,3 +119,41 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+
+  # A release is the version triple the tags name, so it is cut once per
+  # triple, from main, after the image has been verified and published. The
+  # weekly rebuild republishes the same image tags with fresh base layers; it
+  # does not move the git tag, which keeps marking the commit that first
+  # published that combination.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Tag and release when the version triple is new
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${PG_VERSION}-ts${TS_VERSION}-pg${PG3_TAG}"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+            git config user.name  'github-actions[bot]'
+            git config user.email 'github-actions[bot]@users.noreply.github.com'
+            git tag -a "${tag}" -m "PostgreSQL ${PG_VERSION}, TimescaleDB ${TS_VERSION}, PostGIS ${PG3_VERSION}" "${GITHUB_SHA}"
+            git push origin "refs/tags/${tag}"
+          fi
+          # Checked apart from the tag, so a rerun after a failed release
+          # creation completes it instead of reporting "already released".
+          if gh release view "${tag}" > /dev/null 2>&1; then
+            echo "${tag} already released"
+            exit 0
+          fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${tag}"
+          gh release create "${tag}" --verify-tag --title "${tag}" --generate-notes \
+            --notes "Image: \`${image}\`
+
+          PostgreSQL ${PG_VERSION}, TimescaleDB ${TS_VERSION} (Community), PostGIS ${PG3_VERSION}."
