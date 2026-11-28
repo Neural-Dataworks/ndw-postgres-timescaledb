@@ -1,8 +1,9 @@
 # postgres-timescaledb
 
-**PostgreSQL with TimescaleDB, for CloudNativePG.** The official
+**PostgreSQL with TimescaleDB and PostGIS, for CloudNativePG.** The official
 [CloudNativePG operand image](https://github.com/cloudnative-pg/postgres-containers)
-with [TimescaleDB](https://github.com/timescale/timescaledb) installed — a
+with [TimescaleDB](https://github.com/timescale/timescaledb) and
+[PostGIS](https://postgis.net/) installed — a
 drop-in `imageName` for a `Cluster`, with nothing the operator relies on
 changed.
 
@@ -20,7 +21,7 @@ metadata:
   name: example
 spec:
   instances: 3
-  imageName: ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1
+  imageName: ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1-pg3.7
   postgresql:
     shared_preload_libraries:
       - timescaledb
@@ -38,7 +39,10 @@ Then, in each database:
 
 ```sql
 CREATE EXTENSION timescaledb;
+CREATE EXTENSION postgis;
 ```
+
+PostGIS needs no `shared_preload_libraries` entry; only `timescaledb` does.
 
 That's it — the package is public, so there is no `imagePullSecret` to create.
 Everything below is reference detail.
@@ -54,8 +58,9 @@ Everything below is reference detail.
   to compress something.
 - **Public, so no pull secret** — a registry credential that expires is a
   database that will not start the next time a pod is rescheduled.
-- **Proven before it ships** — CI boots the image and creates the extension, a
-  hypertable and a compressed table before publishing. An image that builds but
+- **Proven before it ships** — CI boots the image and creates both extensions, a
+  hypertable, a compressed table and a spatial-indexed `ST_DWithin` query
+  before publishing. An image that builds but
   cannot load its extension otherwise fails at a rolling restart of a primary.
 
 ## What's in it
@@ -64,20 +69,29 @@ Everything below is reference detail.
 |---|---|
 | PostgreSQL | 17 (bookworm) |
 | TimescaleDB | 2.30.1, Community |
+| PostGIS | 3.7.0, from the PGDG apt repository |
 | Base | `ghcr.io/cloudnative-pg/postgresql:17-bookworm` |
 | Platform | `linux/amd64` |
 
 ```
+ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1-pg3.7
 ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1
 ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11
 ghcr.io/bayertemo/ndw-postgres-timescaledb:latest
 ```
 
 The version tags are the ones to use with CloudNativePG, for the reason above.
+Prefer the `-pg3.7` tag, which names every extension in the image; the
+`17.11-ts2.30.1` tag moves to the same image and so now carries PostGIS too.
 `latest` follows `main` and is there for `docker run`.
 
 ## Notes
 
+- **PostGIS has no preload and is upgraded per database.** A new image
+  carries a newer PostGIS library, but each database keeps its old extension
+  version until `ALTER EXTENSION postgis UPDATE` runs. Its GDAL, GEOS and PROJ
+  libraries make the image noticeably larger than the TimescaleDB-only one;
+  CI prints both sizes in the "Report image size" step.
 - **`shared_preload_libraries` belongs in the `Cluster`, not the image.**
   CloudNativePG owns `postgresql.conf` and regenerates it from the spec on
   every reconciliation, so a line baked into the image is erased. This is the
@@ -99,17 +113,18 @@ The version tags are the ones to use with CloudNativePG, for the reason above.
   release in place either.
 - **Versions are build args**, so another pairing needs no edit to the
   Dockerfile — though the TimescaleDB version must support the PostgreSQL major
-  in the base image:
+  in the base image, and `POSTGIS_VERSION` must be one PGDG offers for it:
 
   ```bash
   docker build --platform linux/amd64 \
     --build-arg PG_MAJOR=17 \
     --build-arg TIMESCALE_VERSION=2.30.1 \
+    --build-arg POSTGIS_VERSION=3.7.0 \
     --build-arg PG_IMAGE=ghcr.io/cloudnative-pg/postgresql:17-bookworm .
   ```
 
 - CI builds and publishes on every push to `main`, builds without publishing on
-  pull requests, and rebuilds weekly to pick up base image updates — which also
+  pull requests to `main` or `dev`, and rebuilds weekly to pick up base image updates — which also
   fails loudly if a pinned package has been withdrawn.
 
 ## License
