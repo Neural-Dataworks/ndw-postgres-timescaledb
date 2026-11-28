@@ -21,7 +21,7 @@ metadata:
   name: example
 spec:
   instances: 3
-  imageName: ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1-pg3.7
+  imageName: ghcr.io/neural-dataworks/ndw-postgres-timescaledb:17.12-ts2.30.1-pg3.7
   postgresql:
     shared_preload_libraries:
       - timescaledb
@@ -47,6 +47,16 @@ PostGIS needs no `shared_preload_libraries` entry; only `timescaledb` does.
 That's it — the package is public, so there is no `imagePullSecret` to create.
 Everything below is reference detail.
 
+## What it provides, and what CI verifies
+
+| Extension | Provides | Enable | `shared_preload_libraries` | CI verifies |
+|---|---|---|---|---|
+| `timescaledb` | Community edition: hypertables, compression, continuous aggregates, retention policies | `CREATE EXTENSION timescaledb;` | required | the license is `timescale`, a hypertable is created, compression is enabled |
+| `postgis` | geometry and geography types, GiST spatial indexes, `ST_DWithin` and the rest of PostGIS | `CREATE EXTENSION postgis;` | not needed | the version matches the tag, `postgis_full_version()` loads GEOS, PROJ and GDAL, and a spatial-indexed `ST_DWithin` query returns the expected rows |
+
+CI also asserts that the PostgreSQL and extension versions in the image equal
+the ones the tags name.
+
 ## Why you might want this
 
 - **Drop-in for CloudNativePG** — built on the operand image, so the
@@ -67,23 +77,25 @@ Everything below is reference detail.
 
 | | |
 |---|---|
-| PostgreSQL | 17 (bookworm) |
-| TimescaleDB | 2.30.1, Community |
-| PostGIS | 3.7.0, from the PGDG apt repository |
+| Debian | bookworm |
+| PostgreSQL | 17.12 (the base image tracks the current patch) |
+| TimescaleDB | 2.30.1, Community; the loader package is pinned to the same version |
+| PostGIS | 3.7.0, from the PGDG apt repository (built against GEOS 3.15.1 and PROJ 9.9.0) |
 | Base | `ghcr.io/cloudnative-pg/postgresql:17-bookworm` |
 | Platform | `linux/amd64` |
 
 ```
-ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1-pg3.7
-ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1
-ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11
-ghcr.io/bayertemo/ndw-postgres-timescaledb:latest
+ghcr.io/neural-dataworks/ndw-postgres-timescaledb:17.12-ts2.30.1-pg3.7
+ghcr.io/neural-dataworks/ndw-postgres-timescaledb:17.12-ts2.30.1
+ghcr.io/neural-dataworks/ndw-postgres-timescaledb:17.12
+ghcr.io/neural-dataworks/ndw-postgres-timescaledb:latest
 ```
 
 The version tags are the ones to use with CloudNativePG, for the reason above.
 Prefer the `-pg3.7` tag, which names every extension in the image; the
-`17.11-ts2.30.1` tag moves to the same image and so now carries PostGIS too.
-`latest` follows `main` and is there for `docker run`.
+`17.12-ts2.30.1` tag moves to the same image and so now carries PostGIS too.
+`latest` follows `main` and is there for `docker run`. Registry names must be
+lowercase, so the image is `neural-dataworks`, not `Neural-Dataworks`.
 
 ## Notes
 
