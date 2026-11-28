@@ -21,7 +21,7 @@ metadata:
   name: example
 spec:
   instances: 3
-  imageName: ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1-pg3.7
+  imageName: ghcr.io/bayertemo/ndw-postgres-timescaledb:17.12-ts2.30.1-pg3.7
   postgresql:
     shared_preload_libraries:
       - timescaledb
@@ -74,15 +74,15 @@ Everything below is reference detail.
 | Platform | `linux/amd64` |
 
 ```
-ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1-pg3.7
-ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11-ts2.30.1
-ghcr.io/bayertemo/ndw-postgres-timescaledb:17.11
+ghcr.io/bayertemo/ndw-postgres-timescaledb:17.12-ts2.30.1-pg3.7
+ghcr.io/bayertemo/ndw-postgres-timescaledb:17.12-ts2.30.1
+ghcr.io/bayertemo/ndw-postgres-timescaledb:17.12
 ghcr.io/bayertemo/ndw-postgres-timescaledb:latest
 ```
 
 The version tags are the ones to use with CloudNativePG, for the reason above.
 Prefer the `-pg3.7` tag, which names every extension in the image; the
-`17.11-ts2.30.1` tag moves to the same image and so now carries PostGIS too.
+`17.12-ts2.30.1` tag moves to the same image and so now carries PostGIS too.
 `latest` follows `main` and is there for `docker run`.
 
 ## Notes

@@ -19,7 +19,7 @@ env:
   # What the image actually contains. Read back out of the built image below
   # rather than trusted, so a tag can never claim a version the image does
   # not have.
-  PG_VERSION: '17.11'
+  PG_VERSION: '17.12'
   TS_VERSION: '2.30.1'
   # Major.minor in the tag, the full version asserted against the image.
   PG3_VERSION: '3.7.0'
