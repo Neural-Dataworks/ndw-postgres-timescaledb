@@ -139,6 +139,33 @@ lowercase, so the image is `neural-dataworks`, not `Neural-Dataworks`.
   pull requests to `main` or `dev`, and rebuilds weekly to pick up base image updates — which also
   fails loudly if a pinned package has been withdrawn.
 
+## Branches, releases and versioning
+
+- **`main` is production.** CI publishes the image from `main` only, and
+  `latest` follows it. The repository's default branch is `main`, so a clone
+  or a visit shows released code.
+- **`dev` is the integration branch.** Changes land there through pull requests
+  and are built, but not published. `dev` is merged into `main` to release.
+- **Releases.** Each new combination of PostgreSQL, TimescaleDB and PostGIS
+  versions is released once: CI tags the commit on `main` (an annotated git
+  tag) and creates a [GitHub Release](https://github.com/Neural-Dataworks/ndw-postgres-timescaledb/releases)
+  with notes. The git tag is the image tag, for example
+  `17.12-ts2.30.1-pg3.7`, so `docker pull` and `git checkout` name the same
+  thing. The [changelog](CHANGELOG.md) lists what changed.
+- **Versioning.** The version is the upstream versions the image contains, not
+  Semantic Versioning, because CloudNativePG reads the tag as a PostgreSQL
+  version (see above). The weekly rebuild republishes the same tags with
+  updated base layers; the git tag keeps marking the commit that first
+  published the combination.
+- **Consuming a release.** Pin the full tag in `imageName`, never `latest` or a
+  commit SHA. Read the release notes and the "Notes" section before changing the
+  tag of a running cluster.
+- **Support.** The project is maintained on a best-effort basis, and only the
+  latest release is supported. Report bugs in an
+  [issue](https://github.com/Neural-Dataworks/ndw-postgres-timescaledb/issues);
+  see [SECURITY.md](SECURITY.md) for vulnerabilities and
+  [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
+
 ## License
 
 The wrapper is provided as-is. PostgreSQL is under the
